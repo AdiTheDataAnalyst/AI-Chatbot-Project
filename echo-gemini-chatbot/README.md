@@ -4,6 +4,8 @@ A responsive chatbot with a custom HTML interface, voice input (speak your messa
 voice output (replies read aloud), light and dark themes, and a secret Gemini API key
 that never reaches the browser.
 
+![Echo chatbot in action](docs/screenshot-chat-2.png)
+
 ```
 echo-gemini-chatbot/
 ├── app.py                       # Streamlit backend: secrets + Gemini calls
