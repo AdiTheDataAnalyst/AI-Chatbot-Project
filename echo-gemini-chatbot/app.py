@@ -21,7 +21,7 @@ import streamlit.components.v1 as components
 # ----------------------------------------------------------------------------
 # Google renames and retires models over time. If one stops working, change this
 # list, or type any model name under Settings > Model > Custom in the app.
-MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"]
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"]
 MAX_TURNS = 24            # how many recent messages are sent to Gemini
 MAX_INPUT_CHARS = 4000    # longest single message accepted
 MAX_PERSONA_CHARS = 1500  # longest custom instruction accepted
