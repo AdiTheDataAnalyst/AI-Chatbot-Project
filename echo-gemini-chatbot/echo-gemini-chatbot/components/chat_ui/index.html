@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Echo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>
+  // Apply the saved theme before first paint to avoid a flash.
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("echo.theme"); } catch (e) {}
+    if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<style>
+  :root {
+    --bg: #EAF1EE; --surface: #F8FBFA; --raised: #FFFFFF;
+    --ink: #0D2B2E; --muted: #54706F; --line: #CCDAD5;
+    --accent: #0B6E6E; --on-accent: #F4FFFC; --signal: #D9462E;
+    --code-bg: #0B2326; --code-ink: #D9F2EC;
+    --font-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  :root[data-theme="dark"] {
+    --bg: #08191B; --surface: #0E2326; --raised: #133034;
+    --ink: #E4F2EE; --muted: #8FB0AA; --line: #1D3B3F;
+    --accent: #5FD3C2; --on-accent: #06201F; --signal: #FF7A5C;
+    --code-bg: #061416; --code-ink: #D9F2EC;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 400 16px/1.55 var(--font-ui);
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { font: inherit; color: inherit; }
+  svg.i { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+
+  /* ---------- header ---------- */
+  .top {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px clamp(12px, 3vw, 24px); border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font: 700 20px var(--font-display); letter-spacing: -0.01em; }
+  .mark { display: inline-flex; align-items: center; gap: 2px; height: 22px; }
+  .mark i { display: block; width: 3.5px; border-radius: 2px; background: var(--accent); }
+  .mark i:nth-child(1) { height: 8px; } .mark i:nth-child(2) { height: 15px; }
+  .mark i:nth-child(3) { height: 22px; } .mark i:nth-child(4) { height: 13px; }
+  .mark i:nth-child(5) { height: 7px; }
+  .model-chip {
+    font: 500 12px var(--font-mono); color: var(--muted); border: 1px solid var(--line);
+    padding: 3px 9px; border-radius: 999px; max-width: 30vw;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .spacer { flex: 1; }
+  .icon-btn {
+    width: 40px; height: 40px; border-radius: 12px; border: 1px solid transparent; background: transparent;
+    display: grid; place-items: center; cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .icon-btn:hover { background: var(--surface); border-color: var(--line); }
+  .icon-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
+  /* ---------- thread ---------- */
+  main { overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
+  .thread {
+    max-width: 780px; min-height: 100%; margin: 0 auto;
+    padding: 24px clamp(14px, 3vw, 24px) 12px; display: flex; flex-direction: column; gap: 22px;
+  }
+  .msg { display: flex; gap: 12px; min-width: 0; }
+  .msg.user { justify-content: flex-end; }
+  .bubble {
+    background: var(--accent); color: var(--on-accent); padding: 10px 15px;
+    border-radius: 18px 18px 4px 18px; max-width: min(85%, 560px);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .avatar {
+    flex: none; width: 30px; height: 30px; border-radius: 50%; margin-top: 2px;
+    background: var(--surface); border: 1px solid var(--line); display: grid; place-items: center;
+  }
+  .avatar .mark { height: 14px; gap: 1.5px; }
+  .avatar .mark i { width: 2.5px; }
+  .avatar .mark i:nth-child(1) { height: 5px; } .avatar .mark i:nth-child(2) { height: 9px; }
+  .avatar .mark i:nth-child(3) { height: 14px; } .avatar .mark i:nth-child(4) { height: 8px; }
+  .avatar .mark i:nth-child(5) { height: 4px; }
+  .reply { min-width: 0; flex: 1; }
+  .msg.error .reply .md { color: var(--signal); }
+
+  .md { overflow-wrap: anywhere; }
+  .md > :first-child { margin-top: 0; }
+  .md p { margin: 0 0 .8em; }
+  .md h2, .md h3, .md h4, .md h5 { font-family: var(--font-display); line-height: 1.25; margin: 1.2em 0 .4em; }
+  .md h2 { font-size: 1.35em; } .md h3 { font-size: 1.18em; } .md h4, .md h5 { font-size: 1.05em; }
+  .md ul, .md ol { padding-left: 1.3em; margin: 0 0 .8em; }
+  .md li { margin: .15em 0; }
+  .md a { color: var(--accent); text-underline-offset: 3px; }
+  .md hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
+  .md blockquote { margin: 0 0 .8em; padding: 2px 14px; border-left: 3px solid var(--accent); color: var(--muted); }
+  .md code { font: 500 .88em var(--font-mono); background: var(--surface); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
+  .md table { border-collapse: collapse; display: block; overflow-x: auto; margin: 0 0 .9em; max-width: 100%; }
+  .md th, .md td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+  .md th { background: var(--surface); }
+  .code { margin: 0 0 .9em; border-radius: 12px; overflow: hidden; background: var(--code-bg); color: var(--code-ink); }
+  .code-head {
+    display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 4px 14px;
+    font: 500 12px var(--font-mono); color: #8FB0AA; border-bottom: 1px solid rgba(255,255,255,.08);
+  }
+  .code-head button { background: none; border: 0; color: inherit; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+  .code-head button:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .code pre { margin: 0; padding: 12px 14px; overflow-x: auto; }
+  .md .code pre code { background: none; border: 0; padding: 0; font: 400 13.5px/1.6 var(--font-mono); color: inherit; }
+
+  .actions { display: flex; gap: 2px; margin-top: 2px; }
+  .act {
+    display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; cursor: pointer;
+    font: 500 12.5px var(--font-ui); color: var(--muted); padding: 5px 8px; border-radius: 8px;
+  }
+  .act:hover { background: var(--surface); color: var(--ink); }
+  .act svg.i { width: 15px; height: 15px; }
+
+  .typing { display: inline-flex; align-items: center; gap: 3px; height: 28px; }
+  .typing i { width: 3.5px; height: 6px; border-radius: 2px; background: var(--accent); animation: wave 1s ease-in-out infinite; }
+  .typing i:nth-child(2) { animation-delay: .12s; } .typing i:nth-child(3) { animation-delay: .24s; }
+  .typing i:nth-child(4) { animation-delay: .36s; } .typing i:nth-child(5) { animation-delay: .48s; }
+  @keyframes wave { 0%, 100% { height: 5px; } 50% { height: 20px; } }
+
+  /* ---------- empty state ---------- */
+  .empty { margin: auto; text-align: center; padding: 4vh 0; width: 100%; }
+  .empty .mark { height: 46px; gap: 5px; margin-bottom: 18px; }
+  .empty .mark i { width: 7px; border-radius: 4px; }
+  .empty .mark i:nth-child(1) { height: 16px; } .empty .mark i:nth-child(2) { height: 30px; }
+  .empty .mark i:nth-child(3) { height: 46px; } .empty .mark i:nth-child(4) { height: 26px; }
+  .empty .mark i:nth-child(5) { height: 14px; }
+  .empty h1 { font: 700 clamp(28px, 6vw, 42px)/1.1 var(--font-display); letter-spacing: -0.02em; margin: 0 0 10px; }
+  .empty p { color: var(--muted); margin: 0 auto 26px; max-width: 44ch; }
+  .starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; text-align: left; }
+  .starter {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+    font: 500 14.5px/1.4 var(--font-ui); cursor: pointer; text-align: left; transition: border-color .15s;
+  }
+  .starter:hover { border-color: var(--accent); }
+
+  /* ---------- composer ---------- */
+  .composer { padding: 6px clamp(12px, 3vw, 24px) max(12px, env(safe-area-inset-bottom)); }
+  .bar {
+    max-width: 780px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px;
+    background: var(--raised); border: 1px solid var(--line); border-radius: 28px;
+    padding: 8px 8px 8px 20px; transition: border-color .15s, box-shadow .15s;
+  }
+  .bar:focus-within { border-color: var(--accent); }
+  .bar.listening { border-color: var(--signal); box-shadow: 0 0 0 4px color-mix(in srgb, var(--signal) 20%, transparent); }
+  textarea#input {
+    flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--ink);
+    font: 400 16px/1.5 var(--font-ui); max-height: 160px; padding: 9px 0; height: 42px;
+  }
+  textarea#input::placeholder { color: var(--muted); }
+  .round {
+    flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center;
+    cursor: pointer; transition: transform .12s, background .15s;
+  }
+  .round:active { transform: scale(.94); }
+  .mic { background: var(--surface); border: 1px solid var(--line); }
+  .mic .mark { display: none; height: 20px; }
+  .mic .mark i { background: #fff; width: 3px; animation: wave 0.9s ease-in-out infinite; }
+  .mic .mark i:nth-child(2) { animation-delay: .1s; } .mic .mark i:nth-child(3) { animation-delay: .2s; }
+  .mic .mark i:nth-child(4) { animation-delay: .3s; } .mic .mark i:nth-child(5) { display: none; }
+  .bar.listening .mic { background: var(--signal); border-color: var(--signal); color: #fff; }
+  .bar.listening .mic svg.i { display: none; }
+  .bar.listening .mic .mark { display: inline-flex; }
+  .send { background: var(--accent); color: var(--on-accent); }
+  .send:disabled { opacity: .35; cursor: not-allowed; }
+  .status { max-width: 780px; margin: 6px auto 0; min-height: 20px; text-align: center; font-size: 13px; color: var(--muted); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 96px; transform: translate(-50%, 12px); max-width: min(92vw, 420px);
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 40;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- settings drawer ---------- */
+  .scrim { position: fixed; inset: 0; background: rgba(4, 14, 15, .5); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; }
+  .scrim.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100%); z-index: 30;
+    background: var(--bg); border-left: 1px solid var(--line);
+    transform: translateX(100%); visibility: hidden; transition: transform .25s ease, visibility .25s;
+    display: flex; flex-direction: column;
+  }
+  .drawer.open { transform: none; visibility: visible; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 12px 20px; border-bottom: 1px solid var(--line); }
+  .drawer-head h2 { font: 700 18px var(--font-display); margin: 0; }
+  .drawer-body { overflow-y: auto; padding: 4px 20px 28px; }
+  .field { margin-top: 18px; }
+  .field > label, .field > .label { display: block; font: 600 13.5px var(--font-ui); margin-bottom: 6px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+  select, input[type="text"], textarea.free {
+    width: 100%; background: var(--raised); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font: 400 15px var(--font-ui);
+  }
+  textarea.free { resize: vertical; min-height: 84px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
+  .cmds { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+  .cmds b { font-weight: 600; }
+  .cmds span { color: var(--muted); }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 520px) {
+    .model-chip { display: none; }
+    .top { gap: 4px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Echo
+    </div>
+    <span class="model-chip" id="modelChip"></span>
+    <span class="spacer"></span>
+    <button class="icon-btn" id="btnSpeak" type="button" aria-pressed="false" title="Read replies aloud" aria-label="Read replies aloud">
+      <svg class="i" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+    </button>
+    <button class="icon-btn" id="btnTheme" type="button" title="Switch light or dark theme" aria-label="Switch light or dark theme">
+      <svg class="i" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+    <button class="icon-btn" id="btnNew" type="button" title="New chat" aria-label="New chat">
+      <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button class="icon-btn" id="btnSettings" type="button" title="Settings" aria-label="Settings">
+      <svg class="i" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+    </button>
+  </header>
+
+  <main id="scroller"><div class="thread" id="thread"></div></main>
+
+  <footer class="composer">
+    <div class="bar" id="bar">
+      <textarea id="input" rows="1" placeholder="Type a message, or tap the mic" aria-label="Message" maxlength="4000"></textarea>
+      <button class="round mic" id="btnMic" type="button" title="Speak (Alt+M)" aria-label="Speak a message">
+        <svg class="i" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      </button>
+      <button class="round send" id="btnSend" type="button" title="Send" aria-label="Send message" disabled>
+        <svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </footer>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Settings" aria-hidden="true">
+  <div class="drawer-head">
+    <h2>Settings</h2>
+    <button class="icon-btn" id="btnClose" type="button" aria-label="Close settings">
+      <svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body">
+    <div class="field">
+      <label for="selModel">Model</label>
+      <select id="selModel"></select>
+      <input type="text" id="txtModel" placeholder="e.g. gemini-2.5-flash" autocomplete="off" spellcheck="false" hidden style="margin-top:8px">
+      <p class="hint">Faster models answer quickly; Pro models think longer.</p>
+    </div>
+    <div class="field">
+      <label for="rngTemp">Creativity: <span id="tempOut">0.7</span></label>
+      <input type="range" id="rngTemp" min="0" max="2" step="0.1" value="0.7">
+      <p class="hint">Lower is more precise. Higher is more varied.</p>
+    </div>
+    <div class="field">
+      <label for="txtPersona">Custom instructions</label>
+      <textarea class="free" id="txtPersona" maxlength="1500" placeholder="e.g. Explain things like I'm new to the topic. Keep answers under 120 words."></textarea>
+    </div>
+    <div class="field">
+      <label for="selLang">Voice language</label>
+      <select id="selLang"></select>
+      <p class="hint">Used for listening and for reading replies aloud.</p>
+    </div>
+    <div class="field row">
+      <label for="chkAuto" style="margin:0">Send automatically after I speak</label>
+      <input type="checkbox" id="chkAuto">
+    </div>
+    <div class="field row">
+      <label for="chkRead" style="margin:0">Read replies aloud</label>
+      <input type="checkbox" id="chkRead">
+    </div>
+    <div class="field">
+      <span class="label">Voice commands (English)</span>
+      <ul class="cmds">
+        <li><b>“Send”</b> <span>sends what you've dictated</span></li>
+        <li><b>“New chat”</b> <span>or “clear chat”</span></li>
+        <li><b>“Stop”</b> <span>stops the reply being read</span></li>
+        <li><b>“Read that again”</b> <span>replays the last reply</span></li>
+        <li><b>“Cancel”</b> <span>clears the draft</span></li>
+      </ul>
+    </div>
+  </div>
+</aside>
+<div class="toast" id="toast" role="alert"></div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+
+  /* ------------------------------------------------------------------ *
+   *  Streamlit bridge (no npm needed: plain postMessage protocol)
+   * ------------------------------------------------------------------ */
+  const Streamlit = {
+    send(type, data) { window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*"); },
+    ready() { this.send("streamlit:componentReady", { apiVersion: 1 }); },
+    setValue(value) { this.send("streamlit:setComponentValue", { value, dataType: "json" }); },
+    setHeight(height) { this.send("streamlit:setFrameHeight", { height }); },
+  };
+
+  /* ------------------------------------------------------------------ *
+   *  State + settings
+   * ------------------------------------------------------------------ */
+  const LANGS = [
+    ["en-IN", "English (India)"], ["en-US", "English (US)"], ["en-GB", "English (UK)"],
+    ["hi-IN", "Hindi · हिन्दी"], ["mr-IN", "Marathi · मराठी"], ["es-ES", "Spanish"],
+    ["fr-FR", "French"], ["de-DE", "German"], ["ja-JP", "Japanese"],
+  ];
+  const DEFAULTS = { model: "", customModel: "", temperature: 0.7, persona: "", lang: "en-IN", autoSend: true, readAloud: false };
+  let settings = Object.assign({}, DEFAULTS);
+  try { Object.assign(settings, JSON.parse(localStorage.getItem("echo.settings") || "{}")); } catch (e) {}
+  const saveSettings = () => { try { localStorage.setItem("echo.settings", JSON.stringify(settings)); } catch (e) {} };
+
+  const S = {
+    server: [],          // messages confirmed by Python
+    view: [],            // what is currently drawn (server + optimistic)
+    models: [],
+    awaiting: null,      // id of the request we are waiting on
+    awaitingKind: null,  // "message" | "clear"
+    pendingText: "",
+    speakingIdx: null,
+    initialised: false,
+    watchdog: null,
+  };
+
+  const input = $("#input"), thread = $("#thread"), scroller = $("#scroller");
+  const bar = $("#bar"), btnMic = $("#btnMic"), btnSend = $("#btnSend"), statusEl = $("#status");
+
+  const MARK = '<span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
+  const ICON_COPY = '<svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+  const ICON_SPK = '<svg class="i" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+  const ICON_STOP = '<svg class="i" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+  const effectiveModel = () => (settings.model === "__custom" ? settings.customModel.trim() : settings.model) || S.models[0] || "";
+
+  /* ------------------------------------------------------------------ *
+   *  Markdown (small, dependency-free, HTML-escaped first = safe)
+   * ------------------------------------------------------------------ */
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  function inline(s) {
+    return s
+      .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[\s(>])\*([^*\s][^*\n]*?)\*(?=[\s).,!?:;<]|$)/g, "$1<em>$2</em>")
+      .replace(/(^|[\s(>])_([^_\s][^_\n]*?)_(?=[\s).,!?:;<]|$)/g, "$1<em>$2</em>")
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  }
+
+  function md(src) {
+    const blocks = [], codes = [];
+    let t = esc(String(src || "").replace(/\r\n/g, "\n"));
+    t = t.replace(/```([\w+#.-]*)[ \t]*\n?([\s\S]*?)```/g, (_, lang, code) => {
+      blocks.push({ lang, code: code.replace(/\n$/, "") });
+      return "\n\u0000B" + (blocks.length - 1) + "\u0000\n";
+    });
+    t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return "\u0000I" + (codes.length - 1) + "\u0000"; });
+
+    const L = t.split("\n"), out = [];
+    let i = 0;
+    const isBlank = (l) => /^\s*$/.test(l);
+    const HR = /^\s*([-*_])(\s*\1){2,}\s*$/;
+    const UL = /^\s*[-*+]\s+/, OL = /^\s*\d+[.)]\s+/, QT = /^\s*&gt;/;
+    const isSep = (l) => l.includes("-") && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+    const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    const startsBlock = (k) => {
+      const l = L[k];
+      return /^\u0000B\d+\u0000$/.test(l.trim()) || /^#{1,4}\s+/.test(l) || QT.test(l) || UL.test(l) || OL.test(l) ||
+        HR.test(l) || (l.includes("|") && k + 1 < L.length && isSep(L[k + 1]));
+    };
+
+    while (i < L.length) {
+      const l = L[i];
+      let m;
+      if (isBlank(l)) { i++; continue; }
+      if (/^\u0000B\d+\u0000$/.test(l.trim())) { out.push(l.trim()); i++; continue; }
+      if ((m = l.match(/^(#{1,4})\s+(.*)$/))) { const n = m[1].length + 1; out.push(`<h${n}>${inline(m[2])}</h${n}>`); i++; continue; }
+      if (HR.test(l)) { out.push("<hr>"); i++; continue; }
+      if (l.includes("|") && i + 1 < L.length && isSep(L[i + 1])) {
+        const head = cells(l); i += 2;
+        const rows = [];
+        while (i < L.length && !isBlank(L[i]) && L[i].includes("|")) { rows.push(cells(L[i])); i++; }
+        out.push("<table><thead><tr>" + head.map((c) => `<th>${inline(c)}</th>`).join("") + "</tr></thead><tbody>" +
+          rows.map((r) => "<tr>" + r.map((c) => `<td>${inline(c)}</td>`).join("") + "</tr>").join("") + "</tbody></table>");
+        continue;
+      }
+      if (QT.test(l)) {
+        const q = [];
+        while (i < L.length && QT.test(L[i])) { q.push(L[i].replace(/^\s*&gt;\s?/, "")); i++; }
+        out.push(`<blockquote>${inline(q.join("<br>"))}</blockquote>`);
+        continue;
+      }
+      if (UL.test(l) && !HR.test(l)) {
+        const it = [];
+        while (i < L.length && UL.test(L[i]) && !HR.test(L[i])) { it.push(L[i].replace(UL, "")); i++; }
+        out.push("<ul>" + it.map((x) => `<li>${inline(x)}</li>`).join("") + "</ul>");
+        continue;
+      }
+      if (OL.test(l)) {
+        const it = [];
+        while (i < L.length && OL.test(L[i])) { it.push(L[i].replace(OL, "")); i++; }
+        out.push("<ol>" + it.map((x) => `<li>${inline(x)}</li>`).join("") + "</ol>");
+        continue;
+      }
+      const p = [];
+      while (i < L.length && !isBlank(L[i]) && (p.length === 0 || !startsBlock(i))) { p.push(L[i]); i++; }
+      out.push(`<p>${inline(p.join("<br>"))}</p>`);
+    }
+
+    return out.join("")
+      .replace(/\u0000I(\d+)\u0000/g, (_, n) => `<code>${codes[n]}</code>`)
+      .replace(/\u0000B(\d+)\u0000/g, (_, n) => {
+        const b = blocks[n];
+        return `<div class="code"><div class="code-head"><span>${b.lang || "code"}</span><button class="code-copy" type="button">Copy</button></div><pre><code>${b.code}</code></pre></div>`;
+      });
+  }
+  window.__echoMd = md; // handy for debugging in the browser console
+
+  /* ------------------------------------------------------------------ *
+   *  Rendering
+   * ------------------------------------------------------------------ */
+  const STARTERS = [
+    "Explain how neural networks learn, in simple terms",
+    "Write a SQL query that finds duplicate rows",
+    "Help me plan a focused two-hour study session",
+    "What are the pros and cons of remote work?",
+  ];
+
+  function emptyEl() {
+    const d = document.createElement("div");
+    d.className = "empty";
+    d.innerHTML = `${MARK}<h1>Say it or type it.</h1><p>Ask a question, tap the mic and talk, or start with one of these.</p><div class="starters"></div>`;
+    const box = d.querySelector(".starters");
+    STARTERS.forEach((q) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "starter"; b.textContent = q;
+      b.addEventListener("click", () => send(q, false));
+      box.appendChild(b);
+    });
+    return d;
+  }
+
+  function msgEl(m, i) {
+    const w = document.createElement("div");
+    if (m.role === "user") {
+      w.className = "msg user";
+      const b = document.createElement("div");
+      b.className = "bubble"; b.textContent = m.text;
+      w.appendChild(b);
+      return w;
+    }
+    w.className = "msg bot" + (m.error ? " error" : "");
+    const actions = m.error ? "" :
+      `<div class="actions"><button class="act" type="button" data-act="copy" data-i="${i}">${ICON_COPY}Copy</button>` +
+      `<button class="act" type="button" data-act="listen" data-i="${i}">${ICON_SPK}<span>Listen</span></button></div>`;
+    w.innerHTML = `<div class="avatar">${MARK}</div><div class="reply"><div class="md">${md(m.text)}</div>${actions}</div>`;
+    return w;
+  }
+
+  function typingEl() {
+    const w = document.createElement("div");
+    w.className = "msg bot";
+    w.innerHTML = `<div class="avatar">${MARK}</div><div class="reply"><span class="typing" role="status" aria-label="Echo is thinking"><i></i><i></i><i></i><i></i><i></i></span></div>`;
+    return w;
+  }
+
+  function renderThread(list, typing) {
+    S.view = list;
+    thread.replaceChildren();
+    if (!list.length && !typing) thread.appendChild(emptyEl());
+    list.forEach((m, i) => thread.appendChild(msgEl(m, i)));
+    if (typing) thread.appendChild(typingEl());
+    markSpeaking();
+    scroller.scrollTop = scroller.scrollHeight;
+  }
+
+  function fit() {
+    let h = window.innerHeight;
+    try { h = window.parent.innerHeight; } catch (e) {}
+    Streamlit.setHeight(Math.max(480, h - 4));
+  }
+
+  function syncParentBackground() {
+    try {
+      const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+      const d = window.parent.document;
+      d.documentElement.style.background = bg;
+      d.body.style.background = bg;
+      const app = d.querySelector(".stApp");
+      if (app) app.style.background = bg;
+    } catch (e) { /* cross-origin: safe to ignore */ }
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Sending
+   * ------------------------------------------------------------------ */
+  function setStatus(t) { statusEl.textContent = t || ""; }
+  function updateSend() { btnSend.disabled = !!S.awaiting || !input.value.trim(); }
+  function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; }
+
+  function beginWait(kind, id) {
+    S.awaiting = id; S.awaitingKind = kind;
+    clearTimeout(S.watchdog);
+    S.watchdog = setTimeout(() => {
+      if (S.awaiting === id) {
+        S.awaiting = null; updateSend(); setStatus("");
+        toast("That's taking longer than expected. Try sending it again.");
+        renderThread(S.server, false);
+      }
+    }, 120000);
+    updateSend();
+  }
+
+  function send(text, viaVoice) {
+    text = (text || "").trim();
+    if (!text || S.awaiting) return;
+    stopSpeaking();
+    const id = uid();
+    S.pendingText = text;
+    beginWait("message", id);
+    setStatus("Thinking…");
+    Streamlit.setValue({
+      id, type: "message", text, via_voice: !!viaVoice,
+      settings: { model: effectiveModel(), temperature: settings.temperature, persona: settings.persona },
+    });
+    input.value = ""; autosize(); updateSend();
+    renderThread(S.server.concat([{ role: "user", text }]), true);
+  }
+
+  function newChat() {
+    stopSpeaking(); stopListening();
+    if (S.awaiting) return;
+    if (!S.server.length) { toast("This chat is already empty."); return; }
+    const id = uid();
+    beginWait("clear", id);
+    Streamlit.setValue({ id, type: "clear" });
+    renderThread([], false);
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Voice output (speech synthesis)
+   * ------------------------------------------------------------------ */
+  let speakToken = 0;
+  const stripForSpeech = (t) => t
+    .replace(/```[\s\S]*?```/g, " (code block) ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*[-+*]\s+/gm, "")
+    .replace(/[#*_>~|]/g, " ")
+    .replace(/\s+/g, " ").trim();
+
+  function pickVoice(lang) {
+    const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+    const norm = (v) => v.lang.replace("_", "-").toLowerCase();
+    return vs.find((v) => norm(v) === lang.toLowerCase()) || vs.find((v) => norm(v).startsWith(lang.slice(0, 2).toLowerCase())) || null;
+  }
+
+  function speak(text, idx) {
+    if (!("speechSynthesis" in window)) { toast("This browser can't read text aloud."); return; }
+    stopSpeaking(); stopListening();
+    const clean = stripForSpeech(text);
+    if (!clean) return;
+    // Chrome cuts off long utterances, so speak sentence by sentence.
+    const sentences = clean.match(/[^.!?।]+[.!?।]*\s*/g) || [clean];
+    const parts = []; let cur = "";
+    sentences.forEach((s) => { if ((cur + s).length > 220 && cur) { parts.push(cur); cur = s; } else cur += s; });
+    if (cur) parts.push(cur);
+
+    const mine = ++speakToken;
+    S.speakingIdx = idx == null ? null : idx;
+    markSpeaking();
+    const voice = pickVoice(settings.lang);
+    parts.forEach((p, k) => {
+      const u = new SpeechSynthesisUtterance(p);
+      u.lang = settings.lang; if (voice) u.voice = voice;
+      const done = () => { if (mine === speakToken && k === parts.length - 1) { S.speakingIdx = null; markSpeaking(); } };
+      u.onend = done; u.onerror = done;
+      speechSynthesis.speak(u);
+    });
+  }
+
+  function stopSpeaking() {
+    speakToken++;
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+    S.speakingIdx = null; markSpeaking();
+  }
+
+  function markSpeaking() {
+    thread.querySelectorAll('[data-act="listen"]').forEach((b) => {
+      const on = S.speakingIdx !== null && Number(b.dataset.i) === S.speakingIdx;
+      b.innerHTML = (on ? ICON_STOP : ICON_SPK) + `<span>${on ? "Stop" : "Listen"}</span>`;
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Voice input (speech recognition)
+   * ------------------------------------------------------------------ */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, listening = false, baseText = "", spokenText = "";
+
+  function setListening(on) {
+    listening = on;
+    bar.classList.toggle("listening", on);
+    btnMic.setAttribute("aria-pressed", String(on));
+    btnMic.title = on ? "Stop listening (Alt+M)" : "Speak (Alt+M)";
+    if (on) setStatus("Listening… just start talking");
+    else if (!S.awaiting) setStatus("");
+  }
+
+  function startListening() {
+    if (!SR) { toast("Voice input works in Chrome, Edge and Safari. Typing still works here."); return; }
+    if (S.awaiting) return;
+    stopSpeaking();
+    try {
+      rec = new SR();
+      rec.lang = settings.lang;
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+      baseText = input.value.trim() ? input.value.trim() + " " : "";
+      spokenText = "";
+
+      rec.onstart = () => setListening(true);
+      rec.onresult = (e) => {
+        let interim = "", fin = "";
+        for (let k = e.resultIndex; k < e.results.length; k++) {
+          const r = e.results[k];
+          if (r.isFinal) fin += r[0].transcript; else interim += r[0].transcript;
+        }
+        spokenText += fin;
+        input.value = baseText + spokenText + interim;
+        autosize(); updateSend();
+        if (fin) handleSpeech(spokenText.trim());
+      };
+      rec.onerror = (e) => {
+        const msgs = {
+          "not-allowed": "Microphone is blocked. Allow mic access for this site in your browser settings, then try again.",
+          "service-not-allowed": "Microphone is blocked. Allow mic access for this site in your browser settings, then try again.",
+          "no-speech": "I didn't hear anything. Tap the mic and try again.",
+          "audio-capture": "No microphone found. Plug one in or check your system settings.",
+          "network": "Speech recognition needs an internet connection.",
+          "language-not-supported": "That voice language isn't supported by this browser.",
+        };
+        if (e.error !== "aborted") toast(msgs[e.error] || "Voice input stopped (" + e.error + ").");
+      };
+      rec.onend = () => setListening(false);
+      rec.start();
+    } catch (err) {
+      setListening(false);
+      toast("Couldn't start the microphone. Try again.");
+    }
+  }
+
+  function stopListening() {
+    if (rec && listening) { try { rec.stop(); } catch (e) {} }
+  }
+
+  function handleSpeech(spoken) {
+    const c = spoken.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+    const restore = () => { input.value = baseText.trim(); autosize(); updateSend(); };
+
+    if (/^(send|send it|send message|send that|go ahead)$/.test(c)) { restore(); send(input.value, true); return; }
+    if (/^(new chat|clear chat|clear the chat|start over|start a new chat)$/.test(c)) { restore(); newChat(); return; }
+    if (/^(stop|stop talking|stop speaking|be quiet|quiet)$/.test(c)) { restore(); stopSpeaking(); return; }
+    if (/^(read that again|say that again|read it again|repeat that)$/.test(c)) {
+      restore();
+      const idx = lastReplyIndex();
+      if (idx >= 0) speak(S.view[idx].text, idx); else toast("There's no reply to read yet.");
+      return;
+    }
+    if (/^(cancel|never mind|clear text|clear draft)$/.test(c)) { input.value = ""; autosize(); updateSend(); return; }
+    if (settings.autoSend) send(input.value, true);
+  }
+
+  function lastReplyIndex() {
+    for (let k = S.view.length - 1; k >= 0; k--) if (S.view[k].role === "assistant" && !S.view[k].error) return k;
+    return -1;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Toast, clipboard
+   * ------------------------------------------------------------------ */
+  let toastTimer;
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 4200);
+  }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (e) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove(); return ok;
+      } catch (e2) { return false; }
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Settings UI
+   * ------------------------------------------------------------------ */
+  const drawer = $("#drawer"), scrim = $("#scrim");
+  const selModel = $("#selModel"), txtModel = $("#txtModel"), rngTemp = $("#rngTemp");
+  const txtPersona = $("#txtPersona"), selLang = $("#selLang"), chkAuto = $("#chkAuto"), chkRead = $("#chkRead");
+
+  function openDrawer(open) {
+    drawer.classList.toggle("open", open);
+    scrim.classList.toggle("open", open);
+    drawer.setAttribute("aria-hidden", String(!open));
+    if (open) $("#btnClose").focus(); else $("#btnSettings").focus();
+  }
+
+  function populateSettings() {
+    selModel.replaceChildren();
+    S.models.forEach((m) => selModel.add(new Option(m, m)));
+    selModel.add(new Option("Custom…", "__custom"));
+    if (!settings.model || (settings.model !== "__custom" && !S.models.includes(settings.model))) settings.model = S.models[0] || "";
+    selModel.value = settings.model;
+    txtModel.value = settings.customModel;
+    txtModel.hidden = settings.model !== "__custom";
+    rngTemp.value = settings.temperature; $("#tempOut").textContent = Number(settings.temperature).toFixed(1);
+    txtPersona.value = settings.persona;
+    selLang.replaceChildren();
+    LANGS.forEach(([v, n]) => selLang.add(new Option(n, v)));
+    selLang.value = LANGS.some(([v]) => v === settings.lang) ? settings.lang : "en-IN";
+    chkAuto.checked = settings.autoSend;
+    chkRead.checked = settings.readAloud;
+    refreshChrome();
+  }
+
+  function refreshChrome() {
+    $("#modelChip").textContent = effectiveModel();
+    $("#btnSpeak").setAttribute("aria-pressed", String(settings.readAloud));
+  }
+
+  selModel.addEventListener("change", () => { settings.model = selModel.value; txtModel.hidden = settings.model !== "__custom"; saveSettings(); refreshChrome(); });
+  txtModel.addEventListener("input", () => { settings.customModel = txtModel.value; saveSettings(); refreshChrome(); });
+  rngTemp.addEventListener("input", () => { settings.temperature = Number(rngTemp.value); $("#tempOut").textContent = settings.temperature.toFixed(1); saveSettings(); });
+  txtPersona.addEventListener("input", () => { settings.persona = txtPersona.value; saveSettings(); });
+  selLang.addEventListener("change", () => { settings.lang = selLang.value; saveSettings(); });
+  chkAuto.addEventListener("change", () => { settings.autoSend = chkAuto.checked; saveSettings(); });
+  chkRead.addEventListener("change", () => { settings.readAloud = chkRead.checked; saveSettings(); refreshChrome(); if (!settings.readAloud) stopSpeaking(); });
+
+  /* ------------------------------------------------------------------ *
+   *  Events
+   * ------------------------------------------------------------------ */
+  input.addEventListener("input", () => { autosize(); updateSend(); });
+  input.addEventListener("keydown", (e) => {
+    const touch = matchMedia("(pointer: coarse)").matches;
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); send(input.value, false); }
+  });
+  btnSend.addEventListener("click", () => send(input.value, false));
+  btnMic.addEventListener("click", () => (listening ? stopListening() : startListening()));
+  $("#btnNew").addEventListener("click", newChat);
+  $("#btnSettings").addEventListener("click", () => openDrawer(true));
+  $("#btnClose").addEventListener("click", () => openDrawer(false));
+  scrim.addEventListener("click", () => openDrawer(false));
+  $("#btnSpeak").addEventListener("click", () => {
+    settings.readAloud = !settings.readAloud; chkRead.checked = settings.readAloud; saveSettings(); refreshChrome();
+    toast(settings.readAloud ? "Replies will be read aloud." : "Read aloud is off.");
+    if (!settings.readAloud) stopSpeaking();
+  });
+  $("#btnTheme").addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("echo.theme", next); } catch (e) {}
+    syncParentBackground();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && drawer.classList.contains("open")) openDrawer(false);
+    if (e.altKey && e.key.toLowerCase() === "m") { e.preventDefault(); btnMic.click(); }
+  });
+
+  thread.addEventListener("click", async (e) => {
+    const codeBtn = e.target.closest(".code-copy");
+    if (codeBtn) {
+      const ok = await copyText(codeBtn.closest(".code").querySelector("pre").textContent);
+      codeBtn.textContent = ok ? "Copied" : "Copy failed";
+      setTimeout(() => (codeBtn.textContent = "Copy"), 1600);
+      return;
+    }
+    const act = e.target.closest(".act");
+    if (!act) return;
+    const idx = Number(act.dataset.i), m = S.view[idx];
+    if (!m) return;
+    if (act.dataset.act === "copy") {
+      toast((await copyText(m.text)) ? "Copied to clipboard." : "Couldn't copy. Select the text and copy it manually.");
+    } else if (act.dataset.act === "listen") {
+      if (S.speakingIdx === idx) stopSpeaking(); else speak(m.text, idx);
+    }
+  });
+
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => {};
+  if (!SR) btnMic.title = "Voice input isn't supported in this browser";
+
+  /* ------------------------------------------------------------------ *
+   *  Render events from Streamlit
+   * ------------------------------------------------------------------ */
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (!data || data.type !== "streamlit:render") return;
+    const args = data.args || {};
+
+    S.server = Array.isArray(args.messages) ? args.messages : [];
+    if (!S.initialised) {
+      S.models = Array.isArray(args.models) ? args.models : [];
+      populateSettings();
+      syncParentBackground();
+      S.initialised = true;
+    }
+
+    // Python hasn't answered our latest request yet: keep the optimistic view.
+    if (S.awaiting && args.last_id !== S.awaiting) {
+      if (S.awaitingKind === "clear") renderThread([], false);
+      else renderThread(S.server.concat([{ role: "user", text: S.pendingText }]), true);
+      fit();
+      return;
+    }
+
+    const wasWaiting = !!S.awaiting && S.awaitingKind === "message";
+    if (S.awaiting) { S.awaiting = null; clearTimeout(S.watchdog); setStatus(""); updateSend(); }
+
+    renderThread(S.server, false);
+    fit();
+
+    const last = S.server[S.server.length - 1];
+    if (wasWaiting && last && last.role === "assistant" && !last.error && settings.readAloud) {
+      speak(last.text, S.server.length - 1);
+    }
+  });
+
+  window.addEventListener("resize", fit);
+  try { window.parent.addEventListener("resize", fit); } catch (e) {}
+
+  Streamlit.ready();
+  fit();
+})();
+</script>
+</body>
+</html>
